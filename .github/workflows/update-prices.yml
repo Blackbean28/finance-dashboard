@@ -56,6 +56,22 @@ jobs:
               var = sum((r - mean) ** 2 for r in rets) / len(rets)
               return round((var ** 0.5) * (252 ** 0.5), 4)
 
+          def correlation(closes_a, closes_b, n=60):
+              if len(closes_a) < n + 1 or len(closes_b) < n + 1:
+                  return None
+              wa, wb = closes_a[-(n + 1):], closes_b[-(n + 1):]
+              ra = [math.log(wa[i] / wa[i - 1]) for i in range(1, len(wa)) if wa[i - 1] > 0]
+              rb = [math.log(wb[i] / wb[i - 1]) for i in range(1, len(wb)) if wb[i - 1] > 0]
+              if len(ra) != len(rb) or len(ra) < 2:
+                  return None
+              mean_a, mean_b = sum(ra) / len(ra), sum(rb) / len(rb)
+              cov = sum((ra[i] - mean_a) * (rb[i] - mean_b) for i in range(len(ra))) / len(ra)
+              std_a = (sum((x - mean_a) ** 2 for x in ra) / len(ra)) ** 0.5
+              std_b = (sum((x - mean_b) ** 2 for x in rb) / len(rb)) ** 0.5
+              if std_a == 0 or std_b == 0:
+                  return None
+              return round(cov / (std_a * std_b), 3)
+
           # 나스닥100 레버리지는 나스닥100 × 2 근사값으로 계산
           # (합성 레버리지 ETF라 Yahoo Finance 미등록)
           ETF_TICKERS = {
@@ -71,12 +87,14 @@ jobs:
           ma50 = {}
           ma200 = {}
           vol = {}
+          all_closes = {}
           for key, ticker in ETF_TICKERS.items():
               try:
                   price, closes = fetch_yahoo(ticker)
                   if price:
                       prices[key] = price
                       print(f"✓ {key} ({ticker}): {price:,}원")
+                  all_closes[key] = closes
                   m50, m200 = sma(closes, 50), sma(closes, 200)
                   if m50: ma50[key] = m50
                   if m200: ma200[key] = m200
@@ -84,6 +102,18 @@ jobs:
                   if v: vol[key] = v
               except Exception as e:
                   print(f"✗ {key} ({ticker}) 실패: {e}")
+
+          # ISA 매수 배분 제안용 상관관계 (나스닥/SP500/반도체 간)
+          corr = {}
+          VA_KEYS = ["나스닥", "SP500", "반도체"]
+          for i in range(len(VA_KEYS)):
+              for j in range(i + 1, len(VA_KEYS)):
+                  a, b = VA_KEYS[i], VA_KEYS[j]
+                  if a in all_closes and b in all_closes:
+                      c = correlation(all_closes[a], all_closes[b])
+                      if c is not None:
+                          corr[f"{a}-{b}"] = c
+                          print(f"  상관관계 {a}-{b}: {c}")
 
           # 레버리지 = TIGER 나스닥100 전일 대비 2배 근사
           # 406970.KS 대신 기존 레버리지 가격 유지하거나 별도 계산
@@ -148,6 +178,7 @@ jobs:
             "ma50": ma50,
             "ma200": ma200,
             "vol": vol,
+            "corr": corr,
             "vix": vix,
             "updated": now.strftime("%Y-%m-%d %H:%M KST"),
             "date": now.strftime("%Y-%m-%d")

@@ -494,7 +494,7 @@ const ICATS=Object.keys(IMETA), ECATS=Object.keys(EMETA);
 let appData={targets:{...DEF_TARGETS},expTargets:{...DEF_EXP},settings:{...DEF_SETTINGS},isaHoldings:{...DEF_ISA},transactions:[],pensionTransactions:[],dividends:[],pensionDividends:[],months:{}};
 let curMonth=getCurMonth(), inputVals={}, expVals={}, assetVals={}, isaPriceVals={}, activeTab="dash";
 let isaLivePrices={}, isaLastFetch=null;
-let isaMA50={}, isaMA200={}, isaVol={};
+let isaMA50={}, isaMA200={}, isaVol={}, isaCorr={};
 let pieInst=null, expPieInst=null, areaInst=null, isaPfInst=null, pensionPfInst=null;
 
 const ASSET_META=[
@@ -943,6 +943,20 @@ function computeAllocTilt(k,keys){
   }
   return Math.max(0.5,Math.min(1.8,maTilt*volTilt));
 }
+function getCorr(a,b){
+  if(a===b)return 1;
+  const v=isaCorr[`${a}-${b}`]??isaCorr[`${b}-${a}`];
+  return v===undefined?null:v;
+}
+// 이번 달 같이 매수 추천된(need>0) 다른 종목과 상관관계가 높을수록 배분을 줄임 - "같은 베팅 중복" 방지
+function computeCorrPenalty(k,needyRows){
+  const peers=needyRows.filter(r=>r.k!==k);
+  if(peers.length===0)return 1;
+  const corrs=peers.map(r=>getCorr(k,r.k)).filter(c=>c!==null);
+  if(corrs.length===0)return 1;
+  const avgCorr=corrs.reduce((s,c)=>s+c,0)/corrs.length;
+  return Math.max(0.7,1-0.3*Math.max(0,avgCorr));
+}
 function renderAllocSuggestion(){
   const el=document.getElementById("isa-alloc-suggestion");if(!el)return;
   const keys=["나스닥","SP500","반도체"];
@@ -955,21 +969,27 @@ function renderAllocSuggestion(){
     const cur=isaLivePrices[k]||0;
     const priced=cur>0&&qty>0;
     const curValue=priced?qty*cur:(holdings[k]?.totalCost||0);
-    const need=Math.max(0,cumTarget-curValue);
-    return{k,cumTarget,curValue,priced,need,tilt:computeAllocTilt(k,keys)};
+    const gap=cumTarget-curValue;
+    const need=Math.max(0,gap);
+    const excess=Math.max(0,-gap);
+    return{k,cumTarget,curValue,priced,need,excess,baseTilt:computeAllocTilt(k,keys)};
   });
+  // 과체중 종목 안내 (목표 대비 20% 이상 초과한 경우만 표시)
+  const overweight=rows.filter(r=>r.excess>0&&r.cumTarget>0&&r.excess/r.cumTarget>=0.2);
   const totalNeed=rows.reduce((s,r)=>s+r.need,0);
   if(totalNeed<=0){
     el.innerHTML=`<div class="card" style="margin-bottom:10px;padding:14px 16px;color:var(--text3);font-size:12px;text-align:center">누적 목표 평가액을 이미 채우셨습니다 ✓ (Value Averaging 기준)</div>`;
     return;
   }
-  // 전체 추천 총액(VA 기준)은 그대로 두고, MA50·변동성 조정치로 종목 간 배분만 재분배
-  const tiltedSum=rows.reduce((s,r)=>s+r.need*r.tilt,0);
+  const needyRows=rows.filter(r=>r.need>0);
+  const tilted=rows.map(r=>({...r,tilt:r.need>0?r.baseTilt*computeCorrPenalty(r.k,needyRows):r.baseTilt}));
+  // 전체 추천 총액(VA 기준)은 그대로 두고, MA50·변동성·상관관계 조정치로 종목 간 배분만 재분배
+  const tiltedSum=tilted.reduce((s,r)=>s+r.need*r.tilt,0);
   const scale=tiltedSum>0?totalNeed/tiltedSum:1;
-  const finalRows=rows.map(r=>({...r,finalNeed:r.need*r.tilt*scale}));
+  const finalRows=tilted.map(r=>({...r,finalNeed:r.need*r.tilt*scale}));
   const sorted=finalRows.filter(r=>r.finalNeed>0).sort((a,b)=>b.finalNeed-a.finalNeed);
   el.innerHTML=`<div class="card" style="margin-bottom:10px">
-    <div class="slval" style="margin-bottom:8px">${dispM(curMonth)} 매수 배분 제안 <span style="font-size:10px;color:var(--text3);font-weight:400">(VA + 변동성·MA50 조정 · 누적 ${months}개월 기준)</span></div>
+    <div class="slval" style="margin-bottom:8px">${dispM(curMonth)} 매수 배분 제안 <span style="font-size:10px;color:var(--text3);font-weight:400">(VA + 변동성·MA50·상관관계 조정 · 누적 ${months}개월 기준)</span></div>
     ${sorted.map(r=>{
       const tiltPct=Math.round((r.tilt-1)*100);
       const tiltTag=Math.abs(tiltPct)>=5?`<span style="color:${tiltPct>0?"var(--green)":"var(--text3)"}">${tiltPct>0?"+":""}${tiltPct}% 조정</span>`:"";
@@ -981,7 +1001,11 @@ function renderAllocSuggestion(){
         </div>
         <div style="font-size:10px;color:var(--text3);margin-top:2px">${[r.priced?"":"가격 미조회 · 원가 기준",`VA ${fwS(r.need)}원`,tiltTag,maBadge(r.k).replace(/^ · /,""),volBadge(r.k).replace(/^ · /,"")].filter(Boolean).join(" · ")}</div>
       </div>`;}).join("")}
-    <div style="font-size:11px;color:var(--text3);padding-top:6px">누적 목표 대비 부족액 합계 ${fw(totalNeed)} (총액은 VA와 동일, 배분만 조정)<br>· MA50 대비 저가일수록, 변동성이 평균보다 낮을수록 이번 달 배분이 늘어납니다<br>· 하락장 직후엔 총액 자체가 평소보다 크게 나올 수 있습니다 (VA 방식의 정상 동작)</div>
+    <div style="font-size:11px;color:var(--text3);padding-top:6px">누적 목표 대비 부족액 합계 ${fw(totalNeed)} (총액은 VA와 동일, 배분만 조정)<br>· MA50 대비 저가일수록, 변동성이 평균보다 낮을수록 이번 달 배분이 늘어납니다<br>· 이번 달 같이 사는 종목끼리 상관관계가 높으면 "중복 베팅" 방지로 배분이 줄어듭니다<br>· 하락장 직후엔 총액 자체가 평소보다 크게 나올 수 있습니다 (VA 방식의 정상 동작)</div>
+    ${overweight.length>0?`<div style="margin-top:10px;padding-top:10px;border-top:0.5px solid var(--border)">
+      <div style="font-size:11px;color:var(--amber);font-weight:500;margin-bottom:4px">⚠ 과체중 종목 (추가매수 추천 0원)</div>
+      ${overweight.map(r=>`<div style="font-size:11px;color:var(--text3);padding:2px 0">· ${ISA_ETF[r.k].label.replace("TIGER ","").replace("(합성)","")}: 누적 목표보다 ${fwS(r.excess)}원 초과 (+${Math.round(r.excess/r.cumTarget*100)}%) — 비중 축소는 본인 판단</div>`).join("")}
+    </div>`:""}
   </div>`;
 }
 function calcMonthlyISA(month){
@@ -1129,6 +1153,7 @@ async function fetchISAETFPrices(showToastMsg=false){
         if(data.vol?.[k]>0)isaVol[k]=data.vol[k];
       });
     }
+    if(data.corr)isaCorr={...data.corr};
     isaLastFetch=new Date();
     const timeStr=data.updated||`${isaLastFetch.getHours()}:${String(isaLastFetch.getMinutes()).padStart(2,"0")}`;
     if(pfEl)pfEl.textContent=`↻ ${timeStr}`;
