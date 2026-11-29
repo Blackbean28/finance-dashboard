@@ -138,6 +138,11 @@ jobs:
               lines.append("**ISA 매수 배분**: 누적 목표 평가액 이미 달성 ✓")
           lines.append("")
           lines.append(f"**ISA 연간 납입한도**: {fw(isa_usage)} / {fw(isa_limit)} (잔여 {fw(isa_remaining)})")
+          vix = prices_data.get("vix")
+          if vix is not None:
+              vix_word = "패닉" if vix >= 35 else "공포" if vix >= 28 else "평상시"
+              lines.append("")
+              lines.append(f"**VIX**: {vix} ({vix_word})")
           if ma_lines:
               lines.append("")
               lines.append("**MA50 참고**")

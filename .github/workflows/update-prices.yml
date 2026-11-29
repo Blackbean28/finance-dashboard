@@ -19,9 +19,11 @@ jobs:
         run: pip install yfinance --quiet
 
       - name: Fetch ETF prices
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: |
           python3 - << 'PYEOF'
-          import json, math, urllib.request, datetime
+          import json, math, os, urllib.request, datetime
 
           HEADERS = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
@@ -86,14 +88,59 @@ jobs:
           # 레버리지 = TIGER 나스닥100 전일 대비 2배 근사
           # 406970.KS 대신 기존 레버리지 가격 유지하거나 별도 계산
           # 현재 prices.json 기존값 읽어서 유지
+          prev_vix = None
           try:
               with open("prices.json", "r") as f:
                   existing = json.load(f)
               if "레버리지" in existing.get("prices", {}) and existing["prices"]["레버리지"] > 0:
                   prices["레버리지"] = existing["prices"]["레버리지"]
                   print(f"→ 레버리지: 기존값 유지 ({prices['레버리지']:,}원) - Yahoo Finance 미등록 종목")
+              prev_vix = existing.get("vix")
           except:
               pass
+
+          # VIX (미국 변동성지수, 소수점 유지) - 28/35 구간 "진입" 시점에만 Discord 알림
+          vix = None
+          try:
+              req_vix = urllib.request.Request(
+                  "https://query1.finance.yahoo.com/v8/finance/chart/%5EVIX?interval=1d&range=5d",
+                  headers=HEADERS,
+              )
+              with urllib.request.urlopen(req_vix, timeout=15) as r:
+                  vix_data = json.loads(r.read())
+                  vix_price = vix_data["chart"]["result"][0]["meta"]["regularMarketPrice"]
+              if vix_price:
+                  vix = round(vix_price, 2)
+                  print(f"✓ VIX: {vix}")
+          except Exception as e:
+              print(f"✗ VIX 조회 실패: {e}")
+
+          def tier(v):
+              if v is None: return 0
+              if v >= 35: return 2
+              if v >= 28: return 1
+              return 0
+
+          if vix is not None:
+              new_tier, old_tier = tier(vix), tier(prev_vix)
+              webhook = os.environ.get("DISCORD_WEBHOOK_URL")
+              if new_tier > old_tier and webhook:
+                  if new_tier == 2:
+                      msg = f"🚨 VIX {vix} — 패닉 구간 진입 (35 이상)\n예수금 중 더 큰 보너스 매수를 고려해볼 만한 시점입니다."
+                  else:
+                      msg = f"⚠️ VIX {vix} — 공포 구간 진입 (28 이상)\n예수금 중 소액 보너스 매수를 고려해볼 만한 시점입니다."
+                  try:
+                      body = json.dumps({"content": msg}).encode("utf-8")
+                      req2 = urllib.request.Request(
+                          webhook, data=body,
+                          headers={"Content-Type": "application/json",
+                                   "User-Agent": "Mozilla/5.0 (compatible; finance-dashboard-digest/1.0)"},
+                          method="POST",
+                      )
+                      with urllib.request.urlopen(req2, timeout=15) as r:
+                          print(f"VIX 알림 전송: {r.status}")
+                  except Exception as e:
+                      print(f"VIX 알림 전송 실패: {e}")
 
           now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9)))
           result = {
@@ -101,6 +148,7 @@ jobs:
             "ma50": ma50,
             "ma200": ma200,
             "vol": vol,
+            "vix": vix,
             "updated": now.strftime("%Y-%m-%d %H:%M KST"),
             "date": now.strftime("%Y-%m-%d")
           }
