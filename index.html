@@ -263,6 +263,7 @@
           <option value="반도체">미국필라델피아반도체</option>
           <option value="레버리지">나스닥100레버리지</option>
           <option value="삼성전자">삼성전자</option>
+          <option value="KAI">한국항공우주(KAI)</option>
         </select>
         <input type="date" id="tx-date" style="background:var(--surface2);border:0.5px solid var(--border-s);border-radius:var(--radius);color:var(--text);padding:7px 10px;font-size:13px;font-family:inherit;outline:none">
       </div>
@@ -409,6 +410,7 @@ const ISA_ETF={
   레버리지: {label:"TIGER 나스닥100레버리지(합성)",   color:"#e34948", ncode:"406970"},
   삼성전자: {label:"삼성전자",                         color:"#1560bd", ncode:"005930"},
   배당다우존스: {label:"TIGER 미국배당다우존스",       color:"#8a63d2", ncode:"458730"},
+  KAI:      {label:"한국항공우주산업",                 color:"#0d9488", ncode:"047810"},
 };
 const ISA_ETF_KEYS=Object.keys(ISA_ETF);
 function maBadge(k){
@@ -431,12 +433,13 @@ const TX_NAME_RULES=[
   [/나스닥100/, "나스닥"],
   [/배당다우존스/, "배당다우존스"],
   [/삼성전자/, "삼성전자"],
+  [/한국항공우주/, "KAI"],
 ];
 function matchETFKey(name,allowedKeys){
   for(const[re,key]of TX_NAME_RULES){if(re.test(name)&&allowedKeys.includes(key))return key;}
   return null;
 }
-const TX_RELEVANT_TYPES=new Set(["주식매수입고","주식매도출고","ETF/상장클래스 분배금입금"]);
+const TX_RELEVANT_TYPES=new Set(["주식매수입고","주식매도출고","ETF/상장클래스 분배금입금","배당금입금"]);
 function parseMiraeTxFile(text,allowedKeys){
   const doc=new DOMParser().parseFromString(text,"text/html");
   const rows=[...doc.querySelectorAll("table tbody tr")];
@@ -1045,7 +1048,7 @@ function unmatchedWarning(unmatched){
 }
 async function importTxFile(file){
   const text=await file.text();
-  const{buys,sells,dividends,unmatched}=parseMiraeTxFile(text,["나스닥","SP500","반도체","레버리지","삼성전자"]);
+  const{buys,sells,dividends,unmatched}=parseMiraeTxFile(text,["나스닥","SP500","반도체","레버리지","삼성전자","KAI"]);
   const txParsed=[...buys,...sells];
   const warn=unmatchedWarning(unmatched);
   if(txParsed.length===0&&dividends.length===0){
