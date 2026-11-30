@@ -371,8 +371,8 @@
     <div class="card">
       <div class="srow" style="margin-bottom:10px">
         <div class="sinf">
-          <div class="sname">청년미래적금 가입일</div>
-          <div class="scur">D-day 계산 기준</div>
+          <div class="sname">웰컴공제 계좌 개설일</div>
+          <div class="scur">D-day 계산 기준 (24개월 만기)</div>
         </div>
         <input type="month" id="st-savings-start" style="width:140px;flex:none">
       </div>
@@ -469,12 +469,13 @@ function parseMiraeTxFile(text,allowedKeys){
 }
 const DEF_ISA={나스닥:{avgPrice:0,qty:0},SP500:{avgPrice:0,qty:0},반도체:{avgPrice:0,qty:0},레버리지:{avgPrice:0,qty:0}};
 
-const DEF_TARGETS={적금:500000,나스닥:750000,SP500:450000,반도체:300000,QLD:200000,CMA:300000};
+const DEF_TARGETS={적금:0,웰컴공제:187500,나스닥:750000,SP500:450000,반도체:300000,QLD:200000,CMA:300000};
 const DEF_EXP={식비:400000,교통:100000,쇼핑:200000,의료생활:100000,문화여가:100000,기타:100000};
-const DEF_SETTINGS={savingsStart:"2026-07",rentAmount:400000,isaYearlyLimit:20000000};
+const DEF_SETTINGS={welcomeStart:"2026-12",rentAmount:400000,isaYearlyLimit:20000000};
 
 const IMETA={
-  적금: {label:"청년미래적금",color:"#2a78d6",sub:""},
+  적금: {label:"청년미래적금(종료)",color:"#2a78d6",sub:""},
+  웰컴공제:{label:"부울경 웰컴공제",color:"#7c3aed",sub:"2년·만기 4천만원"},
   나스닥:{label:"ISA 나스닥100",color:"#1baf7a",sub:"ISA 내 보유"},
   SP500: {label:"ISA S&P500",  color:"#3b6d11",sub:"ISA 내 보유"},
   반도체:{label:"ISA 반도체",  color:"#eda100",sub:"ISA 내 보유"},
@@ -500,7 +501,7 @@ let pieInst=null, expPieInst=null, areaInst=null, isaPfInst=null, pensionPfInst=
 const ASSET_META=[
   {key:"cmaBalance",    label:"CMA 잔액",     color:"#eb6834", hint:"CMA 앱에서 확인"},
   {key:"qldValue",      label:"QLD 평가액",   color:"#e34948", hint:"원화 환산 평가액"},
-  {key:"savingsBalance",label:"청년미래적금", color:"#2a78d6", hint:"납입 원금 기준 자동입력 가능"},
+  {key:"savingsBalance",label:"웰컴공제", color:"#7c3aed", hint:"납입 원금 기준 자동입력 가능"},
   {key:"cashEtc",       label:"기타 현금",    color:"#898781", hint:"생활비 통장 등 기타"},
 ];
 
@@ -686,7 +687,7 @@ function updateExpTotal(){
 async function saveMonth(){
   // 자동 계산 항목
   const monthlyISA=calcMonthlyISA(curMonth);
-  inputVals.적금=500000;
+  inputVals.웰컴공제=187500;
   inputVals.나스닥=monthlyISA.나스닥?.cost||0;
   inputVals.SP500=monthlyISA.SP500?.cost||0;
   inputVals.반도체=monthlyISA.반도체?.cost||0;
@@ -731,7 +732,7 @@ async function saveSettings(){
   if(!appData.settings)appData.settings={...DEF_SETTINGS};
   const ss=document.getElementById("st-savings-start")?.value;
   const rent=(parseFloat(document.getElementById("st-rent")?.value)||0)*10000;
-  if(ss)appData.settings.savingsStart=ss;
+  if(ss)appData.settings.welcomeStart=ss;
   if(rent>0)appData.settings.rentAmount=rent;
   setSB("syncing","저장 중...");
   const ok=await saveToGist();
@@ -778,7 +779,7 @@ function renderNetWorth(){
   const cumul={}; ICATS.forEach(c=>cumul[c]=0);
   Object.keys(months).forEach(m=>{const md=months[m]||{};ICATS.forEach(c=>{cumul[c]=(cumul[c]||0)+(md[c]||0);});});
   const qldCum=cumul.QLD||0;
-  const savingsCum=cumul.적금||0;
+  const savingsCum=(cumul.적금||0)+(cumul.웰컴공제||0);
 
   const el=document.getElementById("networth-section");
   const lbl=document.getElementById("networth-lbl");
@@ -805,7 +806,7 @@ function renderNetWorth(){
     {l:"ISA",          val:isaValue,      inv:isaTransTotal,    ret:isaRet,     col:"#1baf7a", auto:isaHasHoldings&&isaLiveTotal>0},
     {l:"연금저축",     val:pensionValue,  inv:pensionTransTotal,ret:pensionRet, col:"#e34948", auto:pensionHasHoldings&&pensionLiveTotal>0},
     {l:"QLD",          val:qldValue,      inv:qldCum,           ret:qldRet,     col:"#e34948", auto:false},
-    {l:"청년미래적금", val:savingsBalance,inv:savingsCum,       ret:null,       col:"#2a78d6", auto:false},
+    {l:"웰컴공제",     val:savingsBalance,inv:savingsCum,       ret:null,       col:"#7c3aed", auto:false},
     {l:"기타 현금",    val:cashEtc,       inv:0,                ret:null,       col:"#898781", auto:false},
   ].filter(r=>r.val>0);
 
@@ -1479,12 +1480,12 @@ function renderAll(){
 
 // ── D-day 계산 ──
 function calcDday(){
-  const start=appData.settings?.savingsStart||"2026-07";
+  const start=appData.settings?.welcomeStart||"2026-12";
   const[sy,sm]=start.split("-").map(Number);
-  const maturity=new Date(sy+3,sm-1,1);
+  const maturity=new Date(sy,sm-1+24,1); // 웰컴공제 24개월 만기
   const today=new Date();
   const diff=Math.ceil((maturity-today)/(1000*60*60*24));
-  return{diff,maturityStr:`${sy+3}년 ${sm}월`};
+  return{diff,maturityStr:`${maturity.getFullYear()}년 ${maturity.getMonth()+1}월`};
 }
 
 // ── 연말정산 예측 ──
@@ -1551,12 +1552,12 @@ function renderDash(){
 
   // 이번달 투자 총액 (ISA는 납입액 직접 입력 기준)
   const isaThisMonth=mData.isaDeposit||0;
-  const totalNow=["적금","QLD","CMA"].reduce((s,c)=>s+(mData[c]||0),0)+isaThisMonth;
+  const totalNow=["적금","웰컴공제","QLD","CMA"].reduce((s,c)=>s+(mData[c]||0),0)+isaThisMonth;
   const totalTgt=ICATS.reduce((s,c)=>s+(targets[c]||0),0); // ICATS에 나스닥+SP500+반도체(=ISA 목표 150만원) 포함
   const pNow=pb(totalNow,totalTgt);
 
   // 올바른 누적 총계
-  const nonISACum=(cumul.적금||0)+(cumul.QLD||0)+(cumul.CMA||0);
+  const nonISACum=(cumul.적금||0)+(cumul.웰컴공제||0)+(cumul.QLD||0)+(cumul.CMA||0);
   const totalCumAll=nonISACum+isaDepositCum+pensionTotal;
 
   document.getElementById("hdr-sub").textContent=`월급 380만원 · 누적 ${fw(totalCumAll)}`;
@@ -1564,7 +1565,7 @@ function renderDash(){
     {l:"총 누적 투자", v:fw(totalCumAll),    col:"var(--accent)"},
     {l:"ISA 납입액",   v:fw(isaDepositCum),  col:"var(--green)"},
     {l:"연금저축",     v:fw(pensionTotal),   col:"#e34948"},
-    {l:"청년미래적금", v:fw(cumul.적금||0),  col:"#2a78d6"},
+    {l:"웰컴공제",     v:fw(cumul.웰컴공제||0), col:"#7c3aed"},
     {l:"CMA 목돈",    v:fw(cumul.CMA||0),   col:"#eb6834"},
   ].map(({l,v,col})=>`<div class="card" style="margin-bottom:0"><div class="slval">${l}</div><div class="svval" style="color:${col}">${v}</div></div>`).join("");
 
@@ -1618,7 +1619,7 @@ function renderDash(){
 
   // 파이차트용 누적 계산 (transactions 기반)
   const pieData=[
-    {name:"청년미래적금", val:cumul.적금||0,    col:"#2a78d6"},
+    {name:"웰컴공제",     val:cumul.웰컴공제||0, col:"#7c3aed"},
     {name:"ISA",          val:isaDepositCum||0, col:"#1baf7a"},
     {name:"연금저축",     val:pensionTotal||0,  col:"#e34948"},
     {name:"CMA 목돈",    val:cumul.CMA||0,     col:"#eb6834"},
@@ -1666,7 +1667,7 @@ function renderDash(){
     </div>
     <!-- D-day -->
     <div class="card" style="margin-bottom:10px">
-      <div class="slval">청년미래적금 만기 D-day</div>
+      <div class="slval">부울경 웰컴공제 만기 D-day</div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px">
         <div>
           <div class="dday-big">D-${Math.max(0,dday.diff).toLocaleString()}</div>
@@ -1674,9 +1675,9 @@ function renderDash(){
         </div>
         <div style="text-align:right">
           <div class="slval">누적 납입</div>
-          <div style="font-size:16px;font-weight:500;color:var(--accent)">${fw(cumul.적금||0)}</div>
-          <div class="pbar" style="width:120px;margin:6px 0 0"><div class="pfill" style="width:${pb(cumul.적금||0,2200*10000)}%;background:var(--accent)"></div></div>
-          <div style="font-size:11px;color:var(--text3)">목표 2,200만원</div>
+          <div style="font-size:16px;font-weight:500;color:var(--accent)">${fw(cumul.웰컴공제||0)}</div>
+          <div class="pbar" style="width:120px;margin:6px 0 0"><div class="pfill" style="width:${pb(cumul.웰컴공제||0,450*10000)}%;background:var(--accent)"></div></div>
+          <div style="font-size:11px;color:var(--text3)">완납목표 450만원 · 만기지급 4,000만원</div>
         </div>
       </div>
     </div>
@@ -1742,7 +1743,7 @@ function renderInput(){
 
   // 자동 입력 항목 표시 (읽기 전용)
   const autoItems=[
-    {label:"청년미래적금", color:"#2a78d6", val:500000, note:"매월 50만원 고정"},
+    {label:"부울경 웰컴공제", color:"#7c3aed", val:187500, note:"매월 18.75만원 고정 (2년·만기 4천만원)"},
     {label:"ISA 나스닥100", color:"#1baf7a", val:monthlyISA.나스닥?.cost||0, note:"거래 내역 자동계산"},
     {label:"ISA S&P500",   color:"#3b6d11", val:monthlyISA.SP500?.cost||0,   note:"거래 내역 자동계산"},
     {label:"ISA 반도체",   color:"#eda100", val:monthlyISA.반도체?.cost||0,  note:"거래 내역 자동계산"},
@@ -1789,7 +1790,7 @@ function renderInput(){
   Object.keys(appData.months).forEach(m=>{const md=appData.months[m]||{};ICATS.forEach(c=>{cumul2[c]=(cumul2[c]||0)+(md[c]||0);});});
   document.getElementById("asset-inputs").innerHTML=ASSET_META.map(a=>{
     const val=snap[a.key]||0;
-    const autoVal=a.key==="savingsBalance"?Math.round(cumul2.적금/10000):0;
+    const autoVal=a.key==="savingsBalance"?Math.round(((cumul2.적금||0)+(cumul2.웰컴공제||0))/10000):0;
     return`<div class="card"><div class="chdr" style="margin-bottom:8px"><div><div class="cname"><span class="dot" style="background:${a.color}"></span>${a.label}</div><div class="csub">${a.hint}</div></div><div class="cright"><div class="cval" id="av-${a.key}" style="color:${a.color}">${fw(val)}</div></div></div><div class="irow"><input type="number" id="ai-${a.key}" placeholder="${autoVal||0}" value="${val>0?Math.round(val/10000):''}" min="0" step="0.1" oninput="syncAsset('${a.key}')"><span class="unit">만원</span>${a.key==="savingsBalance"&&autoVal>0?`<button class="bsm" onclick="fillAsset('${a.key}',${autoVal})">자동입력</button>`:""}</div></div>`;
   }).join("");
   document.getElementById("asset-save-btn").textContent=`${dispM(curMonth)} 자산 현황 저장`;
@@ -1961,7 +1962,7 @@ function renderSettings(){
   const ss=appData.settings||DEF_SETTINGS;
   const ssd=document.getElementById("st-savings-start");
   const srd=document.getElementById("st-rent");
-  if(ssd)ssd.value=ss.savingsStart||"2026-07";
+  if(ssd)ssd.value=ss.welcomeStart||"2026-12";
   if(srd)srd.value=(ss.rentAmount||400000)/10000;
   const gid=getGistId()||"(없음)";
   document.getElementById("gist-info-card").innerHTML=`<div class="slval">Gist ID</div><div style="font-size:12px;font-family:monospace;color:var(--text2);word-break:break-all;margin-top:2px">${gid}</div>${gid!=="(없음)"?`<div style="margin-top:8px"><a href="https://gist.github.com/${gid}" target="_blank" style="font-size:12px;color:var(--accent)">Gist에서 원본 보기 →</a></div>`:""}`;
