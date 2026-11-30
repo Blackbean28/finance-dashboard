@@ -249,7 +249,7 @@
       </div>
     </div>
     <div class="slbl">월 투자 내역</div>
-    <div class="info-box">QLD + CMA 합산 50만원 기준 · 당월 상황에 따라 유동 조정</div>
+    <div class="info-box">QLD + CMA 합산 40만원 기준 · 당월 상황에 따라 유동 조정</div>
     <div id="input-cats"></div>
     <button class="bprimary" id="save-btn" onclick="saveMonth()">저장 및 동기화</button>
     <div class="divider"></div>
@@ -359,7 +359,7 @@
   <!-- 설정 -->
   <div id="tab-set" class="body hidden">
     <div class="slbl">월 투자 목표</div>
-    <div class="info-box">QLD + CMA 합산 50만원 권장</div>
+    <div class="info-box">QLD + CMA 합산 40만원 권장</div>
     <div id="set-invest"></div>
     <button class="bprimary" onclick="saveInvestTargets()">투자 목표 저장</button>
     <div class="divider"></div>
@@ -469,7 +469,7 @@ function parseMiraeTxFile(text,allowedKeys){
 }
 const DEF_ISA={나스닥:{avgPrice:0,qty:0},SP500:{avgPrice:0,qty:0},반도체:{avgPrice:0,qty:0},레버리지:{avgPrice:0,qty:0}};
 
-const DEF_TARGETS={적금:0,웰컴공제:187500,나스닥:750000,SP500:450000,반도체:300000,QLD:200000,CMA:300000};
+const DEF_TARGETS={적금:0,웰컴공제:187500,나스닥:833000,SP500:500000,반도체:333000,QLD:200000,CMA:200000};
 const DEF_EXP={식비:400000,교통:100000,쇼핑:200000,의료생활:100000,문화여가:100000,기타:100000};
 const DEF_SETTINGS={welcomeStart:"2026-12",rentAmount:400000,isaYearlyLimit:20000000};
 
