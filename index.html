@@ -688,7 +688,8 @@ function updateExpTotal(){
 async function saveMonth(){
   // 자동 계산 항목
   const monthlyISA=calcMonthlyISA(curMonth);
-  inputVals.웰컴공제=187500;
+  const welcomeStart=appData.settings?.welcomeStart||"2026-12";
+  if(curMonth>=welcomeStart)inputVals.웰컴공제=187500;
   inputVals.나스닥=monthlyISA.나스닥?.cost||0;
   inputVals.SP500=monthlyISA.SP500?.cost||0;
   inputVals.반도체=monthlyISA.반도체?.cost||0;
