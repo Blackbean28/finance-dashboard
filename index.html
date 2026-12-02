@@ -469,12 +469,11 @@ function parseMiraeTxFile(text,allowedKeys){
 }
 const DEF_ISA={나스닥:{avgPrice:0,qty:0},SP500:{avgPrice:0,qty:0},반도체:{avgPrice:0,qty:0},레버리지:{avgPrice:0,qty:0}};
 
-const DEF_TARGETS={적금:0,웰컴공제:187500,나스닥:833000,SP500:500000,반도체:333000,QLD:200000,CMA:200000,비트코인:0};
+const DEF_TARGETS={웰컴공제:187500,나스닥:833000,SP500:500000,반도체:333000,QLD:200000,CMA:200000,비트코인:0};
 const DEF_EXP={식비:400000,교통:100000,쇼핑:200000,의료생활:100000,문화여가:100000,기타:100000};
 const DEF_SETTINGS={welcomeStart:"2026-12",rentAmount:400000,isaYearlyLimit:20000000};
 
 const IMETA={
-  적금: {label:"청년미래적금(종료)",color:"#2a78d6",sub:""},
   웰컴공제:{label:"부울경 웰컴공제",color:"#7c3aed",sub:"2년·만기 4천만원"},
   나스닥:{label:"ISA 나스닥100",color:"#1baf7a",sub:"ISA 내 보유"},
   SP500: {label:"ISA S&P500",  color:"#3b6d11",sub:"ISA 내 보유"},
@@ -627,6 +626,7 @@ async function initApp(){
   setSB("syncing","동기화 중...");
   document.getElementById("month-label").textContent=dispM(curMonth);
   const ok=await loadFromGist();
+  if(ok)await ensureWelcomeContributions();
   setSB(ok?"synced":"error",ok?"동기화됨":"오프라인");
   renderAll();
   loadMarketData();
@@ -781,7 +781,7 @@ function renderNetWorth(){
   const cumul={}; ICATS.forEach(c=>cumul[c]=0);
   Object.keys(months).forEach(m=>{const md=months[m]||{};ICATS.forEach(c=>{cumul[c]=(cumul[c]||0)+(md[c]||0);});});
   const qldCum=cumul.QLD||0;
-  const savingsCum=(cumul.적금||0)+(cumul.웰컴공제||0);
+  const savingsCum=cumul.웰컴공제||0;
 
   const el=document.getElementById("networth-section");
   const lbl=document.getElementById("networth-lbl");
@@ -1490,6 +1490,29 @@ function calcDday(){
   return{diff,maturityStr:`${maturity.getFullYear()}년 ${maturity.getMonth()+1}월`};
 }
 
+// 웰컴공제: 수동 저장 없이도 개설월부터 매달 187,500원이 자동으로 "납입됨"으로 채워짐 (최대 24개월)
+async function ensureWelcomeContributions(){
+  const start=appData.settings?.welcomeStart||"2026-12";
+  const[sy,sm]=start.split("-").map(Number);
+  const now=new Date();
+  if(!appData.months)appData.months={};
+  let y=sy,m=sm,count=0,changed=false;
+  while(count<24){
+    const d=new Date(y,m-1,1);
+    if(d>now)break;
+    const key=`${y}-${String(m).padStart(2,"0")}`;
+    if(!appData.months[key])appData.months[key]={};
+    if(!appData.months[key].웰컴공제){
+      appData.months[key].웰컴공제=187500;
+      changed=true;
+    }
+    m++;if(m>12){m=1;y++;}
+    count++;
+  }
+  if(changed)await saveToGist();
+  return changed;
+}
+
 // ── 연말정산 예측 ──
 function calcTaxRefund(){
   const months=appData.months;
@@ -1554,12 +1577,12 @@ function renderDash(){
 
   // 이번달 투자 총액 (ISA는 납입액 직접 입력 기준)
   const isaThisMonth=mData.isaDeposit||0;
-  const totalNow=["적금","웰컴공제","QLD","CMA","비트코인"].reduce((s,c)=>s+(mData[c]||0),0)+isaThisMonth;
+  const totalNow=["웰컴공제","QLD","CMA","비트코인"].reduce((s,c)=>s+(mData[c]||0),0)+isaThisMonth;
   const totalTgt=ICATS.reduce((s,c)=>s+(targets[c]||0),0); // ICATS에 나스닥+SP500+반도체(=ISA 목표 150만원) 포함
   const pNow=pb(totalNow,totalTgt);
 
   // 올바른 누적 총계
-  const nonISACum=(cumul.적금||0)+(cumul.웰컴공제||0)+(cumul.QLD||0)+(cumul.CMA||0)+(cumul.비트코인||0);
+  const nonISACum=(cumul.웰컴공제||0)+(cumul.QLD||0)+(cumul.CMA||0)+(cumul.비트코인||0);
   const totalCumAll=nonISACum+isaDepositCum+pensionTotal;
 
   document.getElementById("hdr-sub").textContent=`월급 380만원 · 누적 ${fw(totalCumAll)}`;
@@ -1793,7 +1816,7 @@ function renderInput(){
   Object.keys(appData.months).forEach(m=>{const md=appData.months[m]||{};ICATS.forEach(c=>{cumul2[c]=(cumul2[c]||0)+(md[c]||0);});});
   document.getElementById("asset-inputs").innerHTML=ASSET_META.map(a=>{
     const val=snap[a.key]||0;
-    const autoVal=a.key==="savingsBalance"?Math.round(((cumul2.적금||0)+(cumul2.웰컴공제||0))/10000):0;
+    const autoVal=a.key==="savingsBalance"?Math.round((cumul2.웰컴공제||0)/10000):0;
     return`<div class="card"><div class="chdr" style="margin-bottom:8px"><div><div class="cname"><span class="dot" style="background:${a.color}"></span>${a.label}</div><div class="csub">${a.hint}</div></div><div class="cright"><div class="cval" id="av-${a.key}" style="color:${a.color}">${fw(val)}</div></div></div><div class="irow"><input type="number" id="ai-${a.key}" placeholder="${autoVal||0}" value="${val>0?Math.round(val/10000):''}" min="0" step="0.1" oninput="syncAsset('${a.key}')"><span class="unit">만원</span>${a.key==="savingsBalance"&&autoVal>0?`<button class="bsm" onclick="fillAsset('${a.key}',${autoVal})">자동입력</button>`:""}</div></div>`;
   }).join("");
   document.getElementById("asset-save-btn").textContent=`${dispM(curMonth)} 자산 현황 저장`;
