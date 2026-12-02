@@ -1903,7 +1903,11 @@ function renderChart(){
   });
   const totalTgt=ICATS.reduce((s,c)=>s+(appData.targets[c]||0),0);
   const tableRows=sortedM.map(m=>{
-    const md=months[m]||{},tot=ICATS.reduce((s,c)=>s+(md[c]||0),0),p=totalTgt>0?Math.round(tot/totalTgt*100):0;
+    const md=months[m]||{};
+    // ISA는 예수금(isaDeposit) 입금 시점에 "투자"로 집계 — 이후 실제 매수(나스닥/SP500/반도체)는
+    // 예수금 안에서의 재배분일 뿐이라 여기서 또 더하면 이중계산됨 (현황 탭 totalNow와 동일 방식)
+    const tot=["웰컴공제","QLD","CMA","비트코인"].reduce((s,c)=>s+(md[c]||0),0)+(md.isaDeposit||0);
+    const p=totalTgt>0?Math.round(tot/totalTgt*100):0;
     const sal=md.salary||0,expTot=ECATS.reduce((s,c)=>s+((md.expenses||{})[c]||0),0);
     const isCur=m===curMonth;
     return`<tr onclick="goMonth('${m}')">
