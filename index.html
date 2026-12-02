@@ -502,6 +502,7 @@ const ASSET_META=[
   {key:"cmaBalance",    label:"CMA 잔액",     color:"#eb6834", hint:"CMA 앱에서 확인"},
   {key:"qldValue",      label:"QLD 평가액",   color:"#e34948", hint:"원화 환산 평가액"},
   {key:"savingsBalance",label:"웰컴공제", color:"#7c3aed", hint:"납입 원금 기준 자동입력 가능"},
+  {key:"bitcoinValue",  label:"비트코인 평가액", color:"#f7931a", hint:"거래소 현재가 기준, 수동 업데이트"},
   {key:"cashEtc",       label:"기타 현금",    color:"#898781", hint:"생활비 통장 등 기타"},
 ];
 
@@ -771,9 +772,10 @@ function renderNetWorth(){
   const cmaBalance=snap.cmaBalance||0;
   const qldValue=snap.qldValue||0;
   const savingsBalance=snap.savingsBalance||0;
+  const bitcoinValue=snap.bitcoinValue||0;
   const cashEtc=snap.cashEtc||0;
 
-  const totalNW=cmaBalance+isaValue+pensionValue+qldValue+savingsBalance+cashEtc;
+  const totalNW=cmaBalance+isaValue+pensionValue+qldValue+savingsBalance+bitcoinValue+cashEtc;
 
   // 누적 원금 (수익률 계산용 - 실제 순매수금액 기준)
   const isaTransTotal=(appData.transactions||[]).reduce((s,t)=>s+t.price*t.qty,0);
@@ -782,6 +784,7 @@ function renderNetWorth(){
   Object.keys(months).forEach(m=>{const md=months[m]||{};ICATS.forEach(c=>{cumul[c]=(cumul[c]||0)+(md[c]||0);});});
   const qldCum=cumul.QLD||0;
   const savingsCum=cumul.웰컴공제||0;
+  const bitcoinCum=cumul.비트코인||0;
 
   const el=document.getElementById("networth-section");
   const lbl=document.getElementById("networth-lbl");
@@ -802,6 +805,7 @@ function renderNetWorth(){
   const pensionRet=ret(pensionValue,pensionTransTotal);
   const qldRet=ret(qldValue,qldCum);
   const cmaRet=ret(cmaBalance,cumul.CMA||0);
+  const bitcoinRet=ret(bitcoinValue,bitcoinCum);
 
   const rows=[
     {l:"CMA",          val:cmaBalance,    inv:cumul.CMA||0,     ret:cmaRet,     col:"#eb6834", auto:false},
@@ -809,11 +813,12 @@ function renderNetWorth(){
     {l:"연금저축",     val:pensionValue,  inv:pensionTransTotal,ret:pensionRet, col:"#e34948", auto:pensionHasHoldings&&pensionLiveTotal>0},
     {l:"QLD",          val:qldValue,      inv:qldCum,           ret:qldRet,     col:"#e34948", auto:false},
     {l:"웰컴공제",     val:savingsBalance,inv:savingsCum,       ret:null,       col:"#7c3aed", auto:false},
+    {l:"비트코인",     val:bitcoinValue,  inv:bitcoinCum,       ret:bitcoinRet, col:"#f7931a", auto:false},
     {l:"기타 현금",    val:cashEtc,       inv:0,                ret:null,       col:"#898781", auto:false},
   ].filter(r=>r.val>0);
 
-  const totalInvested=isaTransTotal+qldCum+pensionTransTotal+(cumul.CMA||0)+savingsCum;
-  const totalInvestVal=isaValue+qldValue+pensionValue+cmaBalance+savingsBalance;
+  const totalInvested=isaTransTotal+qldCum+pensionTransTotal+(cumul.CMA||0)+savingsCum+bitcoinCum;
+  const totalInvestVal=isaValue+qldValue+pensionValue+cmaBalance+savingsBalance+bitcoinValue;
   const totalRet=totalInvested>0&&totalInvestVal>0?((totalInvestVal-totalInvested)/totalInvested*100).toFixed(1):null;
 
   el.innerHTML=`
@@ -1816,8 +1821,8 @@ function renderInput(){
   Object.keys(appData.months).forEach(m=>{const md=appData.months[m]||{};ICATS.forEach(c=>{cumul2[c]=(cumul2[c]||0)+(md[c]||0);});});
   document.getElementById("asset-inputs").innerHTML=ASSET_META.map(a=>{
     const val=snap[a.key]||0;
-    const autoVal=a.key==="savingsBalance"?Math.round((cumul2.웰컴공제||0)/10000):0;
-    return`<div class="card"><div class="chdr" style="margin-bottom:8px"><div><div class="cname"><span class="dot" style="background:${a.color}"></span>${a.label}</div><div class="csub">${a.hint}</div></div><div class="cright"><div class="cval" id="av-${a.key}" style="color:${a.color}">${fw(val)}</div></div></div><div class="irow"><input type="number" id="ai-${a.key}" placeholder="${autoVal||0}" value="${val>0?Math.round(val/10000):''}" min="0" step="0.1" oninput="syncAsset('${a.key}')"><span class="unit">만원</span>${a.key==="savingsBalance"&&autoVal>0?`<button class="bsm" onclick="fillAsset('${a.key}',${autoVal})">자동입력</button>`:""}</div></div>`;
+    const autoVal=a.key==="savingsBalance"?Math.round((cumul2.웰컴공제||0)/10000):a.key==="bitcoinValue"?Math.round((cumul2.비트코인||0)/10000):0;
+    return`<div class="card"><div class="chdr" style="margin-bottom:8px"><div><div class="cname"><span class="dot" style="background:${a.color}"></span>${a.label}</div><div class="csub">${a.hint}</div></div><div class="cright"><div class="cval" id="av-${a.key}" style="color:${a.color}">${fw(val)}</div></div></div><div class="irow"><input type="number" id="ai-${a.key}" placeholder="${autoVal||0}" value="${val>0?Math.round(val/10000):''}" min="0" step="0.1" oninput="syncAsset('${a.key}')"><span class="unit">만원</span>${(a.key==="savingsBalance"||a.key==="bitcoinValue")&&autoVal>0?`<button class="bsm" onclick="fillAsset('${a.key}',${autoVal})">자동입력</button>`:""}</div></div>`;
   }).join("");
   document.getElementById("asset-save-btn").textContent=`${dispM(curMonth)} 자산 현황 저장`;
 }
@@ -1917,7 +1922,7 @@ function renderChart(){
     const nwLabels=nwMonths.map(m=>dispM(m).replace("년 ","년\n"));
     const nwData=nwMonths.map(m=>{
       const s=months[m].assetSnapshot||{};
-      return(s.cmaBalance||0)+(s.isaValue||0)+(s.pensionValue||0)+(s.qldValue||0)+(s.savingsBalance||0)+(s.cashEtc||0);
+      return(s.cmaBalance||0)+(s.isaValue||0)+(s.pensionValue||0)+(s.qldValue||0)+(s.savingsBalance||0)+(s.bitcoinValue||0)+(s.cashEtc||0);
     });
     nwChartHTML=`<div class="cchart">
       <div class="clbl">월별 순자산 히스토리</div>
@@ -1959,7 +1964,7 @@ function renderChart(){
     const nwLabels=nwMonths.map(m=>dispM(m).replace("년 ","년\n"));
     const nwData=nwMonths.map(m=>{
       const s=months[m].assetSnapshot||{};
-      return(s.cmaBalance||0)+(s.isaValue||0)+(s.pensionValue||0)+(s.qldValue||0)+(s.savingsBalance||0)+(s.cashEtc||0);
+      return(s.cmaBalance||0)+(s.isaValue||0)+(s.pensionValue||0)+(s.qldValue||0)+(s.savingsBalance||0)+(s.bitcoinValue||0)+(s.cashEtc||0);
     });
     const nwCtx=document.getElementById("nwChart")?.getContext("2d");
     if(nwCtx){
