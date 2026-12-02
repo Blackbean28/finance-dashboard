@@ -469,7 +469,7 @@ function parseMiraeTxFile(text,allowedKeys){
 }
 const DEF_ISA={나스닥:{avgPrice:0,qty:0},SP500:{avgPrice:0,qty:0},반도체:{avgPrice:0,qty:0},레버리지:{avgPrice:0,qty:0}};
 
-const DEF_TARGETS={적금:0,웰컴공제:187500,나스닥:833000,SP500:500000,반도체:333000,QLD:200000,CMA:200000};
+const DEF_TARGETS={적금:0,웰컴공제:187500,나스닥:833000,SP500:500000,반도체:333000,QLD:200000,CMA:200000,비트코인:0};
 const DEF_EXP={식비:400000,교통:100000,쇼핑:200000,의료생활:100000,문화여가:100000,기타:100000};
 const DEF_SETTINGS={welcomeStart:"2026-12",rentAmount:400000,isaYearlyLimit:20000000};
 
@@ -481,6 +481,7 @@ const IMETA={
   반도체:{label:"ISA 반도체",  color:"#eda100",sub:"ISA 내 보유"},
   QLD:   {label:"QLD",         color:"#e34948",sub:"레버리지 ETF"},
   CMA:   {label:"CMA 목돈",    color:"#eb6834",sub:"목돈 적립"},
+  비트코인:{label:"비트코인",   color:"#f7931a",sub:"가격 미추적·납입액 기준"},
 };
 const EMETA={
   식비:    {label:"식비",      color:"#e34948"},
@@ -1751,7 +1752,7 @@ function renderInput(){
   const autoTotal=autoItems.reduce((s,a)=>s+a.val,0);
 
   // 직접 입력 항목 (ISA 납입액, QLD, CMA)
-  const manualCats=["QLD","CMA"];
+  const manualCats=["QLD","CMA","비트코인"];
   const isaDepositVal=mData.isaDeposit||0;
 
   document.getElementById("input-cats").innerHTML=`
@@ -1778,7 +1779,8 @@ function renderInput(){
     </div>
     ${manualCats.map(c=>{
       const t=appData.targets[c]||0,a=mData[c]||0,p=pb(a,t),col=IMETA[c].color;
-      return`<div class="card"><div class="chdr"><div><div class="cname"><span class="dot" style="background:${col}"></span>${IMETA[c].label}</div><div class="csub">${c==="QLD"?"레버리지 ETF":"유동 조정 가능"}</div></div><div class="cright"><div class="cval" id="ei-${c}" style="color:${col}">${fw(a)}</div><div class="cmeta">목표 ${fw(t)}</div></div></div><div class="pbar"><div class="pfill" id="ep-${c}" style="width:${p}%;background:${col}"></div></div><div class="irow"><input type="number" id="inp-${c}" placeholder="${t/10000}" value="${a>0?a/10000:''}" min="0" step="1" oninput="syncInv('${c}')"><span class="unit">만원</span><button class="bsm" onclick="fillInv('${c}')">목표치</button></div></div>`;
+      const subText=c==="QLD"?"레버리지 ETF":c==="비트코인"?"가격 미추적·납입액만 기록":"유동 조정 가능";
+      return`<div class="card"><div class="chdr"><div><div class="cname"><span class="dot" style="background:${col}"></span>${IMETA[c].label}</div><div class="csub">${subText}</div></div><div class="cright"><div class="cval" id="ei-${c}" style="color:${col}">${fw(a)}</div><div class="cmeta">목표 ${fw(t)}</div></div></div><div class="pbar"><div class="pfill" id="ep-${c}" style="width:${p}%;background:${col}"></div></div><div class="irow"><input type="number" id="inp-${c}" placeholder="${t/10000}" value="${a>0?a/10000:''}" min="0" step="1" oninput="syncInv('${c}')"><span class="unit">만원</span><button class="bsm" onclick="fillInv('${c}')">목표치</button></div></div>`;
     }).join("")}
   `;
   document.getElementById("save-btn").textContent=`${dispM(curMonth)} 저장 및 동기화`;
