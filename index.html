@@ -1554,12 +1554,12 @@ function renderDash(){
 
   // 이번달 투자 총액 (ISA는 납입액 직접 입력 기준)
   const isaThisMonth=mData.isaDeposit||0;
-  const totalNow=["적금","웰컴공제","QLD","CMA"].reduce((s,c)=>s+(mData[c]||0),0)+isaThisMonth;
+  const totalNow=["적금","웰컴공제","QLD","CMA","비트코인"].reduce((s,c)=>s+(mData[c]||0),0)+isaThisMonth;
   const totalTgt=ICATS.reduce((s,c)=>s+(targets[c]||0),0); // ICATS에 나스닥+SP500+반도체(=ISA 목표 150만원) 포함
   const pNow=pb(totalNow,totalTgt);
 
   // 올바른 누적 총계
-  const nonISACum=(cumul.적금||0)+(cumul.웰컴공제||0)+(cumul.QLD||0)+(cumul.CMA||0);
+  const nonISACum=(cumul.적금||0)+(cumul.웰컴공제||0)+(cumul.QLD||0)+(cumul.CMA||0)+(cumul.비트코인||0);
   const totalCumAll=nonISACum+isaDepositCum+pensionTotal;
 
   document.getElementById("hdr-sub").textContent=`월급 380만원 · 누적 ${fw(totalCumAll)}`;
